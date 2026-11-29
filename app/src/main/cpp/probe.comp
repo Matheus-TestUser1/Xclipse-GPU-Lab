@@ -39,7 +39,27 @@ layout(push_constant) uniform Coefficients { uint b; uint c; } coefficients;
 #endif
 void main() {
  uint i=gl_LocalInvocationID.x;
-#if TEST >= 177
+#if TEST >= 189
+ #define RPOS (((TEST-189)%6)/2)
+ #define RPROM ((TEST-189)%2)
+ float16_t x=float16_t(uintBitsToFloat(b.v[128+i]));
+ float16_t y=float16_t(uintBitsToFloat(b.v[192+i]));
+ float16_t z=float16_t(uintBitsToFloat(b.v[256+i]));
+ b.v[512+i]=floatBitsToUint(float(x));
+ #if RPROM
+  #define RF(v) float(v)
+ #else
+  #define RF(v) v
+ #endif
+ #if RPOS == 0
+  b.v[i]=floatBitsToUint(float(fma(RF(x),RF(y),RF(z))));
+ #elif RPOS == 1
+  b.v[i]=floatBitsToUint(float(fma(RF(y),RF(x),RF(z))));
+ #else
+  b.v[i]=floatBitsToUint(float(fma(RF(y),RF(z),RF(x))));
+ #endif
+ b.v[64+i]=gl_SubgroupSize;
+#elif TEST >= 177
  #define DPOS (((TEST-177)%6)/2)
  #define DPROM ((TEST-177)%2)
  #if DPROM

@@ -1,4 +1,4 @@
-# Xclipse GPU Lab 0.15 alpha
+# Xclipse GPU Lab 0.16 alpha
 Laboratório Android ARM64 de diagnóstico de GPU. Não contém llama.cpp, modelos de IA, internet, nem treinamento. Projetado para Xclipse 940 / Exynos 2400(e), mas as consultas públicas podem funcionar em outras GPUs.
 
 ## Funcionalidades implementadas no código
@@ -154,3 +154,9 @@ Coleta completa sequencial de nove módulos, com diagnósticos nativos em proces
 - tools/audit_direct_isa.py gera CSV estático de HP, MIX, packed, WMMA, s_delay_alu, s_singleuse_vdst e mudanças de modo; distingue AMD disassembly de texto KHR. Contagem estática não é execução dinâmica; ausência de texto não é ausência da instrução.
 - Não força opcodes, não faz varredura de códigos desconhecidos, não muda ACO nem promete suporte WMMA. Compare fingerprints e dados por configuração, não só nomes. Próximo passo: patch experimental ACO restrito a instruções e codificações confirmadas, após validar o HAL e as execuções de controle.
 - CI verifica geração SPIR-V, testes de host e compila o CLI com headers do fork fixados em 74bc4665576ed195d64c4e45c50709f5ae4a100b; publica o binário em artifact separado e verifica ausência de dependência ELF libvulkan.so. O APK inclui o novo relatório HP dinâmico RAW (28 na coleta completa). A execução no dispositivo ainda deve ser confirmada.
+
+
+## 0.16 — MGFX2 scheduling and rounding boundaries
+- 18 mandatory shaders, up to 54 configurations: A/B/C source role, half/promoted Fma, default/RTE16+RTE32/RTZ16+RTE32, default/wave32/wave64. 64 signed finite normal FP16-range inputs around ties, even/odd lower mantissas, neighbors and exact values. Independent integer-bit oracle compares conversion readback to RTE and RTZ; Fma result is recorded, not claimed as an isolated opcode result. Explicit modes gated by Vulkan float controls. Separate conversion store may influence compiler choices.
+- Scheduling report decodes observed MGFX2 BF87/BF8B words, checks fields against Samsung printed operands, counts unknown and mismatched words rather than guessing. Fields inferred from observed encodings; no claim of full semantics, stall cycles or GFX1100 equivalence. Explicit register producer/consumer candidates only in uninterrupted straight-line allowlisted arithmetic, conservative whole-register source overlap; partial writes invalidate producer, other instructions and labels reset analysis. Up to 400 edges exported with total count.
+- 30 reports in complete collection: added HP limites RAW and Escalonamento MGFX2. Analysis uses dynamic and boundary reports, not duplicate KHR disassembly. Host tests validate known field patterns and rounding ties; CI validates all new SPIR-V. No changes to RADV, no raw opcode injection. Native WMMA still unproven.

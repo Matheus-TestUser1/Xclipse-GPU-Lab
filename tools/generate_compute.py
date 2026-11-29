@@ -126,7 +126,7 @@ with tempfile.TemporaryDirectory() as tmp:
     lines = ['#pragma once', '#include <cstdint>']
     compiler=subprocess.check_output([glslc,'--version'],text=True).strip()
     lines.append('static constexpr const char* fma_compiler_metadata = '+json.dumps(compiler)+';')
-    for i in (0,1,2,3,5,4,6,7,8,9,10,11,12,13,14,*range(15,189)):
+    for i in (0,1,2,3,5,4,6,7,8,9,10,11,12,13,14,*range(15,207)):
         spv = pathlib.Path(tmp) / f'test{i}.spv'
         if i in (6,7,12,13,14):
             assembler, validator = shutil.which('spirv-as'), shutil.which('spirv-val')
@@ -139,7 +139,26 @@ with tempfile.TemporaryDirectory() as tmp:
                 ok=subprocess.run([validator,'--target-env','vulkan1.2',str(spv)]).returncode==0
         else:
             ok=subprocess.run([glslc, '--target-env=vulkan1.2', f'-DTEST={i}', '-fshader-stage=compute', src, '-o', str(spv)]).returncode==0
-        if ok and i>=129:
+        if ok and i>=189:
+            disassembler, assembler, validator = (shutil.which(x) for x in ('spirv-dis','spirv-as','spirv-val'))
+            if not all((disassembler,assembler,validator)):
+                raise SystemExit('HP rounding boundary requires SPIRV-Tools')
+            text=subprocess.check_output([disassembler,str(spv)],text=True)
+            half=re.search(r'(%\w+)\s*=\s*OpTypeFloat\s+16',text)
+            if not half or not re.search(r'OpFConvert\s+'+re.escape(half.group(1))+r'\s',text) or not re.search(r'OpExtInst .* Fma ',text):
+                raise SystemExit(f'HP rounding {i} lost conversion or Fma')
+            mode=(i-189)//6
+            if mode:
+                entry=re.search(r'OpEntryPoint GLCompute (%\w+)',text).group(1)
+                mode16='RoundingModeRTE' if mode==1 else 'RoundingModeRTZ'
+                for cap in sorted({mode16,'RoundingModeRTE'}):
+                    text=text.replace('OpCapability Shader','OpCapability Shader\n               OpCapability '+cap,1)
+                modes='OpExecutionMode '+entry+' '+mode16+' 16\n               OpExecutionMode '+entry+' RoundingModeRTE 32\n               '
+                text=text.replace('OpExecutionMode '+entry+' LocalSize',modes+'OpExecutionMode '+entry+' LocalSize',1)
+            asm=pathlib.Path(tmp)/f'round{i}.spvasm';asm.write_text(text)
+            subprocess.run([assembler,'--target-env','vulkan1.2',str(asm),'-o',str(spv)],check=True)
+            subprocess.run([validator,'--target-env','vulkan1.2',str(spv)],check=True)
+        if ok and 129<=i<189:
             disassembler, assembler, validator = (shutil.which(x) for x in ('spirv-dis','spirv-as','spirv-val'))
             if not all((disassembler,assembler,validator)):
                 raise SystemExit('HP extra requires SPIRV-Tools')

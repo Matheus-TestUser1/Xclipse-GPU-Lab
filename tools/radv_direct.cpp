@@ -117,16 +117,25 @@ static void VKAPI_CALL destroyDevice(VkDevice d,const VkAllocationCallbacks* a){
 #define vkGetQueryPoolResults direct::dp<PFN_vkGetQueryPoolResults>("vkGetQueryPoolResults")
 #include "../app/src/main/cpp/compute.cpp"
 int main(int argc,char** argv){
- if(argc!=3||argv[1][0]!='/' ){
-  std::cerr<<"Usage: radv-direct /absolute/path/vulkan.radeon.so smoke|matrix|fma|hp|operands|roles|special|bench|dynamic\n";return 2;
+ if((argc!=3&&argc!=5)||argv[1][0]!='/' ){
+  std::cerr<<"Usage: radv-direct /absolute/path/vulkan.radeon.so smoke|matrix|fma|hp|operands|roles|special|bench|dynamic|boundary|integer|advanced|lowprec OR dot4|dot8 ID WAVE\n";return 2;
  }
- const char* suites[]={"matrix","fma","hp","operands","roles","special","bench","dynamic","smoke"};
- int mode=-1;for(int i=0;i<9;i++)if(!std::strcmp(argv[2],suites[i]))mode=i;
+ const char* suites[]={"matrix","fma","hp","operands","roles","special","bench","dynamic","smoke","boundary","integer","advanced","lowprec","dot4","dot8"};
+ int mode=-1;for(int i=0;i<15;i++)if(!std::strcmp(argv[2],suites[i]))mode=i;
  if(mode<0)return 2;
+ int id=-1;uint32_t wave=0;
+ const char* raw=getenv("RADV_XCLIPSE_ISA_PROBE");std::string setting=raw?raw:"";
+ if(mode>=13){
+  if(argc!=5)return 2;
+  char* end=nullptr;long parsed=strtol(argv[3],&end,10);if(*end||parsed<225||parsed>230)return 2;id=int(parsed);
+  if(!strcmp(argv[4],"32"))wave=32;else if(!strcmp(argv[4],"64"))wave=64;else return 2;
+  if(mode==14&&setting!="dot8"){std::cerr<<"DOT8 requires matching experimental mode\n";return 2;}
+  if(mode==13&&setting!=""&&setting!="0"&&setting!="dot4")return 2;
+ }else if(argc!=3||(setting!=""&&setting!="0")){std::cerr<<"Experimental mode forbidden outside single-case probes\n";return 2;}
  setenv("MESA_SHADER_CACHE_DISABLE","1",1);
  std::cout.setf(std::ios::unitbuf);
- std::cout<<"DIRECT_BEGIN|version=0.15|driver="<<argv[1]<<"|suite="<<argv[2]<<"\n";
- for(const char* name:{"RADV_XCLIPSE_COOPMAT_ALU","RADV_DEBUG","RADV_PERFTEST","MESA_SHADER_CACHE_DISABLE"})
+ std::cout<<"DIRECT_BEGIN|version=0.19-isa-v1|driver="<<argv[1]<<"|suite="<<argv[2]<<"\n";
+ for(const char* name:{"RADV_XCLIPSE_ISA_PROBE","RADV_XCLIPSE_COOPMAT_ALU","RADV_DEBUG","RADV_PERFTEST","MESA_SHADER_CACHE_DISABLE"})
   std::cout<<"DIRECT_ENV|"<<name<<"="<<(getenv(name)?getenv(name):"<unset>")<<"\n";
  void* lib=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
  if(!lib){std::cerr<<"DIRECT_FAIL|dlopen|"<<dlerror()<<"\n";return 3;}
@@ -137,7 +146,7 @@ int main(int argc,char** argv){
  direct::hal=reinterpret_cast<hwvulkan_device_t*>(base);
  if(!direct::hal->CreateInstance||!direct::hal->GetInstanceProcAddr){std::cerr<<"DIRECT_FAIL|HAL entrypoints missing\n";return 6;}
  int status=0;
- try{auto result=compute_scan_impl(mode,&std::cout,true,&status);if(!result.empty())std::cout<<result<<"\n";}
+ try{auto result=compute_scan_impl(mode,&std::cout,true,&status,id,wave);if(!result.empty())std::cout<<result<<"\n";}
  catch(const std::exception& e){std::cerr<<"DIRECT_FAIL|"<<e.what()<<"\n";status=1;}
  std::cout<<"DIRECT_END|status="<<status<<"|execution_not_conformance=1\n";
  if(base->close)base->close(base);

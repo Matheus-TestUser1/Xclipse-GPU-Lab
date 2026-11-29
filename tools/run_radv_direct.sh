@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $# != 3 ]]; then echo "Usage: bash tools/run_radv_direct.sh <radv-direct> <driver.so> <suite>" >&2; exit 2; fi
-case "$3" in smoke|matrix|fma|hp|operands|roles|special|bench|dynamic) ;; *) exit 2;; esac
+case "$3" in smoke|matrix|fma|hp|operands|roles|special|bench|dynamic|boundary|integer|advanced|lowprec) ;; *) exit 2;; esac
 dir="/data/local/tmp/xclipse-gpulab-direct"
 out="radv-direct-$3-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$out"

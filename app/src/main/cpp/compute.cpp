@@ -24,7 +24,7 @@ struct Run {
  VkDevice d{};VkBuffer b{};VkDeviceMemory mem{};VkDescriptorSetLayout sl{};VkPipelineLayout pl{};VkShaderModule sm{};VkPipeline pipe{};VkDescriptorPool pool{};VkCommandPool cp{};VkFence fence{};VkQueryPool timestamps{};void* map{};
  ~Run(){if(!d)return;if(map)vkUnmapMemory(d,mem);if(timestamps)vkDestroyQueryPool(d,timestamps,nullptr);if(fence)vkDestroyFence(d,fence,nullptr);if(cp)vkDestroyCommandPool(d,cp,nullptr);if(pool)vkDestroyDescriptorPool(d,pool,nullptr);if(pipe)vkDestroyPipeline(d,pipe,nullptr);if(sm)vkDestroyShaderModule(d,sm,nullptr);if(pl)vkDestroyPipelineLayout(d,pl,nullptr);if(sl)vkDestroyDescriptorSetLayout(d,sl,nullptr);if(b)vkDestroyBuffer(d,b,nullptr);if(mem)vkFreeMemory(d,mem,nullptr);vkDestroyDevice(d,nullptr);}
 };
-void test(std::ostream& o,VkPhysicalDevice p,uint32_t family,int id,uint32_t wave,bool useExt,bool amdInfo,bool executableInfo,uint32_t timestampBits,float timestampPeriod,uint32_t defaultWave){
+void test(std::ostream& o,VkPhysicalDevice p,uint32_t family,int id,uint32_t wave,bool useExt,bool amdInfo,bool executableInfo,uint32_t timestampBits,float timestampPeriod,uint32_t defaultWave,bool rawDot8=false,bool singleProbe=false){
  Run r;float pri=1;VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};qi.queueFamilyIndex=family;qi.queueCount=1;qi.pQueuePriorities=&pri;
  VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};bool fmaTest=id>=15&&id<=23;bool hpTest=id>=24&&id<42;bool hpoTest=id>=42&&id<69;bool hprTest=id>=69&&id<129;bool hpeTest=id>=129&&id<165;bool hpbTest=id>=165&&id<189;bool boundaryTest=id>=189&&id<207;bool ilTest=id>=207&&id<225;bool drTest=id>=225&&id<241;bool lpTest=id>=241&&id<261;bool drBench=dot_research::bench(id);bool dotTest=id==6||id==7||integer_lane::dot(id)||dot_research::native(id)||low_precision::explicitDot(id);bool mat=id==4||(id>=12&&id<=14);f12.shaderFloat16=id==2||id==4||id==10||id==12||fmaTest||hpTest||hpoTest||hprTest||hpeTest||hpbTest||boundaryTest||dot_research::fp(id);f12.shaderInt8=id==3||id==6||id==13||id==14||integer_lane::narrow8(id);f12.vulkanMemoryModel=mat;
  VkPhysicalDeviceSubgroupSizeControlFeatures sz{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};sz.subgroupSizeControl=wave!=0;
@@ -51,6 +51,14 @@ void test(std::ostream& o,VkPhysicalDevice p,uint32_t family,int id,uint32_t wav
  if(boundaryTest)hp_boundary::initialize(data);
  if(ilTest)integer_lane::initialize(data,id);
  if(drTest)dot_research::initialize(data,id);
+ if(rawDot8){
+  // Distinguish byte interpretation from nibble interpretation, including overflow.
+  for(unsigned i=0;i<64;i++){
+   if(i%8==0||i%8==4){data[128+i]=0x77777777u;data[192+i]=0x77777777u;}
+   if(i%8==1||i%8==5){data[128+i]=0x88888888u;data[192+i]=0x77777777u;}
+   if(i%8==2||i%8==6){data[128+i]=0xffffffffu;data[192+i]=0xffffffffu;}
+  }
+ }
  if(lpTest)low_precision::initialize(data,id);
  if(drBench)std::fill(data+dot_research::OUT,data+dot_research::WORDS,0xffffffffu);
  if(hpbTest){hp_extra::initializeBench(data);std::fill(data+hp_extra::OUTPUT_BASE,data+hp_extra::BUFFER_WORDS,0xffffffffu);}
@@ -74,6 +82,23 @@ void test(std::ostream& o,VkPhysicalDevice p,uint32_t family,int id,uint32_t wav
  VkMemoryBarrier after{VK_STRUCTURE_TYPE_MEMORY_BARRIER};after.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;after.dstAccessMask=VK_ACCESS_HOST_READ_BIT;vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&after,0,nullptr,0,nullptr);check(vkEndCommandBuffer(cmd),"end");
  VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};check(vkCreateFence(r.d,&fi,nullptr,&r.fence),"fence");VkSubmitInfo sub{VK_STRUCTURE_TYPE_SUBMIT_INFO};sub.commandBufferCount=1;sub.pCommandBuffers=&cmd;auto start=std::chrono::steady_clock::now();check(vkQueueSubmit(q,1,&sub,r.fence),"submit");VkResult wait=vkWaitForFences(r.d,1,&r.fence,VK_TRUE,5000000000ull);if(wait==VK_TIMEOUT)std::_Exit(124);check(wait,"fence wait");double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
  if(lpTest){low_precision::report(o,data,id,wave?wave:defaultWave);return;}
+ if(singleProbe){
+  unsigned actualWave=wave?wave:defaultWave,bad=0,wbad=0,distinguish=0;
+  unsigned k=unsigned((id-225)/2);bool sat=id%2==0;
+  o<<"PROBE_ROWS|lane|a|b|acc|gpu|dot4_expected|dot8_expected|wave\n";
+  for(unsigned i=0;i<64;i++){
+   uint32_t a=data[128+i],b=data[192+i],c=data[256+i];
+   uint32_t d4=dot_research::accum(a,b,c,k,sat);
+   int64_t q=low_precision::dot8(a,b,k)+(k==1?int64_t(c):dot_research::signed32(c));
+   if(sat){int64_t lo=k==1?0:-2147483648ll,hi=k==1?4294967295ll:2147483647ll;q=q<lo?lo:q>hi?hi:q;}
+   uint32_t d8=uint32_t(q);
+   bad+=data[i]!=(rawDot8?d8:d4);wbad+=data[64+i]!=actualWave;distinguish+=d4!=d8;
+   o<<"PROBE_ROW|"<<i<<std::hex<<"|"<<a<<"|"<<b<<"|"<<c<<"|"<<data[i]<<"|"<<d4<<"|"<<d8<<std::dec<<"|"<<data[64+i]<<"\n";
+  }
+  o<<"PROBE_CHECK|id="<<id<<"|wave="<<actualWave<<"|expected="<<(rawDot8?"dot8":"dot4")<<"|checked=64|mismatch="<<bad<<"|wave_mismatch="<<wbad<<"|distinguishing="<<distinguish<<"\n";
+  if(bad||wbad||!distinguish)throw std::runtime_error("single DOT diagnostic mismatch or insufficient distinction");
+  return;
+ }
  if(drTest){
   unsigned actualWave=wave?wave:defaultWave;
   dot_research::report(o,data,id,actualWave);
@@ -205,7 +230,7 @@ void test(std::ostream& o,VkPhysicalDevice p,uint32_t family,int id,uint32_t wav
  o<<(mismatch?"FAIL":"PASS")<<" mismatch="<<mismatch<<"/"<<checked<<" first=0x"<<std::hex<<data[0]<<std::dec<<" submit_to_fence_ms="<<ms<<"\n";if(r.timestamps){uint64_t t[2]{};auto qr=vkGetQueryPoolResults(r.d,r.timestamps,0,2,sizeof(t),t,sizeof(uint64_t),VK_QUERY_RESULT_64_BIT);if(qr==VK_SUCCESS){uint64_t mask=timestampBits>=64?~0ull:((1ull<<timestampBits)-1);o<<"GPU timestamp delta_ns="<<double((t[1]-t[0])&mask)*timestampPeriod<<"\n";}else o<<"GPU timestamp unavailable: "<<qr<<"\n";}
 }
 }
-static std::string compute_scan_impl(int researchMode,std::ostream* live=nullptr,bool requireRadv=false,int* status=nullptr){
+static std::string compute_scan_impl(int researchMode,std::ostream* live=nullptr,bool requireRadv=false,int* status=nullptr,int probeId=-1,uint32_t probeWave=0){
  bool fmaOnly=researchMode==1,hpOnly=researchMode==2,hpoOnly=researchMode==3,hprOnly=researchMode==4,hpeOnly=researchMode==5,hpbOnly=researchMode==6,dynOnly=researchMode==7;std::ostringstream captured;std::ostream& o=live?*live:captured;o<<(researchMode==12?"[MGFX2 INT4, BF16 and lane permutations]\n":researchMode==11?"[MGFX2 advanced DOT and matrix research]\n":researchMode==10?"[MGFX2 integer dot, lane and matrix probes]\n":researchMode==9?"[HP rounding boundaries / RADV]\n":dynOnly?"[HP dynamic source candidates / RADV]\n":hpeOnly?"[HP special values / RADV]\n":hpbOnly?"[HP FMA performance candidates / RADV]\n":hprOnly?"[HP FP32 source roles / RADV]\n":hpoOnly?"[HP operands / modifiers / FP32 research / RADV]\n":hpOnly?"[HP FP32-to-FP16 semantics research / RADV]\n":fmaOnly?"[MGFX2 FMA semantics research / RADV]\n":"[Functional Vulkan compute tests / known answers]\n");
  try{uint32_t api=VK_API_VERSION_1_0;auto ev=(PFN_vkEnumerateInstanceVersion)vkGetInstanceProcAddr(nullptr,"vkEnumerateInstanceVersion");if(ev)check(ev(&api),"instance version");if(api<VK_API_VERSION_1_2){if(status)*status=1;return "INCONCLUSIVE: loader Vulkan <1.2";}VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};app.pApplicationName="GPU Lab compute";app.apiVersion=std::min(api,(uint32_t)VK_API_VERSION_1_3);VkInstanceCreateInfo ii{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};ii.pApplicationInfo=&app;Instance ins;check(vkCreateInstance(&ii,nullptr,&ins.i),"instance");uint32_t n=0;check(vkEnumeratePhysicalDevices(ins.i,&n,nullptr),"enumerate");if(!n&&requireRadv)throw std::runtime_error("no physical devices");std::vector<VkPhysicalDevice> ds(n);check(vkEnumeratePhysicalDevices(ins.i,&n,ds.data()),"devices");
  for(auto p:ds){VkPhysicalDeviceProperties prop{};vkGetPhysicalDeviceProperties(p,&prop);o<<"\n[GPU] "<<prop.deviceName<<"\n";
@@ -224,7 +249,16 @@ static std::string compute_scan_impl(int researchMode,std::ostream* live=nullptr
  VkPhysicalDeviceFloatControlsProperties fc{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES};
  VkPhysicalDeviceProperties2 fcp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};fcp.pNext=&fc;vkGetPhysicalDeviceProperties2(p,&fcp);
  bool sub=(sg.supportedStages&VK_SHADER_STAGE_COMPUTE_BIT)&&(sg.supportedOperations&VK_SUBGROUP_FEATURE_BASIC_BIT)&&(sg.supportedOperations&VK_SUBGROUP_FEATURE_ARITHMETIC_BIT);
- auto run=[&](const char* label,int id,bool supported,uint32_t wave=0){o<<"\n[TEST] "<<label<<" | "<<std::flush;if(!supported){o<<"SKIP active driver did not expose required feature (hardware capability undetermined)\n";return;}try{test(o,p,family,id,wave,ver<VK_API_VERSION_1_3,amd,exec&&pe.pipelineExecutableInfo,qi->timestampValidBits,prop.limits.timestampPeriod,sg.subgroupSize);}catch(const std::exception& e){o<<"INCONCLUSIVE "<<e.what()<<"\n";if(live)throw;}};
+ auto run=[&](const char* label,int id,bool supported,uint32_t wave=0){o<<"\n[TEST] "<<label<<" | "<<std::flush;if(!supported){o<<"SKIP active driver did not expose required feature (hardware capability undetermined)\n";return;}try{test(o,p,family,id,wave,ver<VK_API_VERSION_1_3,amd,exec&&pe.pipelineExecutableInfo,qi->timestampValidBits,prop.limits.timestampPeriod,sg.subgroupSize,researchMode==14,researchMode==13||researchMode==14);}catch(const std::exception& e){o<<"INCONCLUSIVE "<<e.what()<<"\n";if(live)throw;}};
+ if(researchMode==13||researchMode==14){
+  if(!requireRadv||probeId<225||probeId>230||(probeWave!=32&&probeWave!=64))throw std::runtime_error("invalid isolated DOT probe request");
+  bool w=sizeAvailable&&sz.subgroupSizeControl&&(sp.requiredSubgroupSizeStages&VK_SHADER_STAGE_COMPUTE_BIT)&&probeWave>=sp.minSubgroupSize&&probeWave<=sp.maxSubgroupSize&&64/probeWave<=sp.maxComputeWorkgroupSubgroups;
+  bool supported=w&&dotAvailable&&dot.shaderIntegerDotProduct&&(sg.supportedStages&VK_SHADER_STAGE_COMPUTE_BIT)&&(sg.supportedOperations&VK_SUBGROUP_FEATURE_BASIC_BIT);
+  if(!supported){if(status)*status=1;o<<"PROBE_SKIP|required wave or feature unavailable\n";continue;}
+  std::string label=std::string("isolated DOT case ")+std::to_string(probeId)+" wave="+std::to_string(probeWave);
+  run(label.c_str(),probeId,true,probeWave);
+  continue;
+ }
  if(researchMode==12){
   o<<"LP_BUILD|"<<fma_compiler_metadata<<"\n";
   o<<"LP_FEATURES|VK_KHR_shader_bfloat16="<<has("VK_KHR_shader_bfloat16")<<"|VK_NV_cooperative_matrix2="<<has("VK_NV_cooperative_matrix2")<<"|VK_KHR_cooperative_matrix="<<matrix<<"|shaderIntegerDotProduct="<<dot.shaderIntegerDotProduct<<"|subgroup_ops="<<sg.supportedOperations<<"\n";

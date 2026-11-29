@@ -180,3 +180,25 @@ Coleta completa sequencial de nove módulos, com diagnósticos nativos em proces
 - BF16 RNE/RTZ bit conversions with ties, signs and neighbors; packed BF16 operands explicitly widened to FP32 for dot/accumulate and nested FMA. Reports advertised VK_KHR_shader_bfloat16 and, when headers support it, its actual feature bits. These are FP32 baseline probes, not native BF16 execution.
 - XOR masks 1/8/16/32 and subgroup quad broadcast/diagonal swap; exact CPU reference based on GPU-reported subgroup lane and subgroup ID, checks mapping is a bijection. Feature gating; XOR32 is not submitted for wave32. Existing AMD/KHR ISA and register statistics captured when available. Host reference tests and validated SPIR-V with two explicit dot operations where intended.
 - No changes to RADV/ACO, no raw opcode injection. Native DOT8/BF16, mixed signedness native DOT, and WMMA remain candidates for later independent experiments. Hardware validation pending.
+
+
+## Independent RADV ISA experiment v1 (WSL / ADB)
+Use the matching RADV branch `diag/x940-isa-probe-v1`. This is a standalone diagnostic, never a system driver replacement. The dot8 mode changes DOT4 shader semantics intentionally; do not use it with applications or emulators.
+
+```sh
+# In the RADV checkout
+git fetch origin diag/x940-isa-probe-v1
+git switch diag/x940-isa-probe-v1
+BUILD_DIR=build-isa-v1 ./build.sh "$ANDROID_NDK_HOME"
+export MESA_SRC="$PWD"
+export DRIVER="$PWD/build-isa-v1/vulkan.radeon.so"
+# In the GPU Lab checkout
+git fetch origin codex/radv-isa-probe-v1
+git switch codex/radv-isa-probe-v1
+bash tools/build_radv_direct.sh "$PWD/build-isa-probe"
+adb devices
+# Baseline: known unsigned DOT4, Wave32. Run one command and inspect the ZIP before proceeding.
+bash tools/run_x940_isa_case.sh build-isa-probe/radv-direct "$DRIVER" off 227 32
+```
+
+After the baseline is reviewed, use mode dot4 for explicit signed/unsigned/mixed DOT4, then dot8 for the corresponding experimental eight-nibble interpretation. IDs: 225 signed wrap, 226 signed sat, 227 unsigned wrap, 228 unsigned sat, 229 mixed wrap, 230 mixed sat. Only 32 or 64 is accepted. Each run has a five-second GPU fence timeout, exact numerical oracle for both byte and nibble interpretations, required emitted opcode marker for experimental modes, hashes, kernel and best-effort GPU diagnostic snapshots. Kernel logs may be permission-denied. No automatic retries. Do not proceed after any timeout, device loss, reset, or mismatch. No root needed. Direct HAL and actual SGPU permissions must work on the phone. Build and device validation are pending.

@@ -143,3 +143,48 @@ OpDecorate %buf Binding 0
 OpReturnValue %ret
 OpFunctionEnd
 """
+
+
+def nibble_assembly(i):
+    """Unpack eight nibbles into two packed byte vectors, then explicit DOT4 x2."""
+    assert i in (244,245,246,259,260)
+    k={244:0,245:1,246:2,259:0,260:1}[i]
+    text=assembly({244:225,245:227,246:229,259:231,260:233}[i])
+    extra='\n'.join(f'%u{n} = OpConstant %uint {n}' for n in (12,20,28))
+    text=text.replace('%main = OpFunction',extra+'\n%main = OpFunction',1)
+    body=[]
+    def pack(which,signed):
+        source='%d'+which.lower()
+        typ='%int' if signed else '%uint'
+        if signed:
+            body.append(f'%n{which} = OpBitcast %int {source}')
+            source=f'%n{which}'
+        ret=[]
+        for half in range(2):
+            acc='%u0'
+            for j in range(4):
+                name=f'%n{which}{half}{j}'
+                op='OpBitFieldSExtract' if signed else 'OpBitFieldUExtract'
+                body.append(f'{name} = {op} {typ} {source} %u{(half*4+j)*4} %u4')
+                if signed:
+                    body.append(f'{name}u = OpBitcast %uint {name}');name+='u'
+                out=f'%pack{which}{half}{j}'
+                body.append(f'{out} = OpBitFieldInsert %uint {acc} {name} %u{j*8} %u8')
+                acc=out
+            if signed:
+                body.append(f'%signed{which}{half} = OpBitcast %int {acc}')
+                acc=f'%signed{which}{half}'
+            ret.append(acc)
+        return ret
+    a=pack('A',k!=1)
+    b=pack('B',k==0)
+    typ='%uint' if k==1 else '%int'
+    op=['SDot','UDot','SUDot'][k]
+    for h in range(2):
+        body.append(f'%d{h} = Op{op}KHR {typ} {a[h]} {b[h]} PackedVectorFormat4x8BitKHR')
+        if k!=1:body.append(f'%du{h} = OpBitcast %uint %d{h}')
+        else:body.append(f'%du{h} = OpCopyObject %uint %d{h}')
+    body.extend(['%sum = OpIAdd %uint %du0 %du1','%ret = OpIAdd %uint %sum %dc'])
+    start=text.index('%dentry = OpLabel')+len('%dentry = OpLabel')
+    end=text.index('OpReturnValue %ret',start)
+    return text[:start]+'\n'+'\n'.join(body)+'\n'+text[end:]

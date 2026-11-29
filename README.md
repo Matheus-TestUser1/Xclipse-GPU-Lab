@@ -1,4 +1,4 @@
-# Xclipse GPU Lab 0.17 alpha
+# Xclipse GPU Lab 0.18 alpha
 Laboratório Android ARM64 de diagnóstico de GPU. Não contém llama.cpp, modelos de IA, internet, nem treinamento. Projetado para Xclipse 940 / Exynos 2400(e), mas as consultas públicas podem funcionar em outras GPUs.
 
 ## Funcionalidades implementadas no código
@@ -167,3 +167,9 @@ Coleta completa sequencial de nove módulos, com diagnósticos nativos em proces
 - Explicit SPIR-V OpSDot/OpUDot (packed 4x8 and 2x16 vector) versus expanded GLSL bitfield-extract/multiply/add controls. Feature-gated integer dot product and Int16. Reports acceleration properties separately; exact output or an advertised accelerated flag is not proof of a particular emitted instruction. Unsigned and signed results use modulo 2^32 arithmetic, including extreme inputs.
 - Shuffle XOR, dynamic shuffle, LDS reverse, broadcast first; 4x4 subgroup, 8x8 LDS, and 8x8 K4 subgroup integer matrix with all inputs runtime and per-lane output. These are ALU/communication probes, not WMMA. Uniform scalar candidate and packed uint8/uint16 vector multiply-add use distinct dynamic data.
 - 31 reports in complete collection; raised history cap to 64 to avoid losing reports during export. Tests validate dot and packed reference arithmetic and result formatting; generator validates each new SPIR-V. No raw opcode forcing, no direct RADV/ACO changes. Timing isolation and native WMMA remain unresolved. CLI from earlier versions is retained; new integer suite is APK only.
+
+
+## 0.18 — advanced DOT and matrix experiments
+- 16 shaders, up to 48 wave configurations, 32 complete-collection reports. Packed SDot/UDot/SUDot with runtime nonzero accumulation (wrap vs explicit AccSat), positive/negative overflow and mixed signedness. Eight-by-eight K16 integer matrix via four packed DOT calls versus four expanded dot controls; same inputs and modulo 32-bit arithmetic. No WMMA claim.
+- Runtime loop 128 iterations, one/32 groups, signed packed dot versus expanded control. Every output and wave field is checked in the warmup and seven timestamped samples. First group raw vectors and full output checksums, counts and median timestamps. SPIR-V generator verifies presence/absence of DOT and loop; the final driver can still optimize expanded controls into native DOT. Timing measures dispatch, not isolated latency.
+- FP16 pairs promoted to FP32 dot candidate versus precise split multiply/add; exact small integer-valued half inputs. No forced FP16 DOT2 opcode. Report contains actual ISA when exposed. No changes to RADV/ACO. Host and SPIR-V validation in CI, device validation pending.

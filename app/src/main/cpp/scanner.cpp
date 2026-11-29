@@ -91,5 +91,6 @@ std::string hp_bench_scan();
 std::string hp_dynamic_scan();
 std::string hp_boundary_scan();
 std::string integer_lane_scan();
+std::string dot_research_scan();
 std::string opencl_compute();
-extern "C" JNIEXPORT jbyteArray JNICALL Java_dev_xclipse_gpulab_Native_scan(JNIEnv* e,jclass,jint mode,jstring name){try{return result(e,mode==1?glscan():mode==2?clscan():mode==3?compute_scan():mode==4?opencl_compute():mode==5?fma_scan():mode==6?hp_scan():mode==7?hp_operand_scan():mode==8?hp_role_scan():mode==9?hp_extra_scan():mode==10?hp_bench_scan():mode==11?hp_dynamic_scan():mode==12?hp_boundary_scan():mode==13?integer_lane_scan():vulkan(fromjava(e,name)));}catch(const exception& x){return result(e,x.what());}}
+extern "C" JNIEXPORT jbyteArray JNICALL Java_dev_xclipse_gpulab_Native_scan(JNIEnv* e,jclass,jint mode,jstring name){try{return result(e,mode==1?glscan():mode==2?clscan():mode==3?compute_scan():mode==4?opencl_compute():mode==5?fma_scan():mode==6?hp_scan():mode==7?hp_operand_scan():mode==8?hp_role_scan():mode==9?hp_extra_scan():mode==10?hp_bench_scan():mode==11?hp_dynamic_scan():mode==12?hp_boundary_scan():mode==13?integer_lane_scan():mode==14?dot_research_scan():vulkan(fromjava(e,name)));}catch(const exception& x){return result(e,x.what());}}

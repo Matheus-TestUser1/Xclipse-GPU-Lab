@@ -202,3 +202,7 @@ bash tools/run_x940_isa_case.sh build-isa-probe/radv-direct "$DRIVER" off 227 32
 ```
 
 After the baseline is reviewed, use mode dot4 for explicit signed/unsigned/mixed DOT4, then dot8 for the corresponding experimental eight-nibble interpretation. IDs: 225 signed wrap, 226 signed sat, 227 unsigned wrap, 228 unsigned sat, 229 mixed wrap, 230 mixed sat. Only 32 or 64 is accepted. Each run has a five-second GPU fence timeout, exact numerical oracle for both byte and nibble interpretations, required emitted opcode marker for experimental modes, hashes, kernel and best-effort GPU diagnostic snapshots. Kernel logs may be permission-denied. No automatic retries. Do not proceed after any timeout, device loss, reset, or mismatch. No root needed. Direct HAL and actual SGPU permissions must work on the phone. Build and device validation are pending.
+
+### Cooperative matrix shader compiler compatibility
+
+Shader 4 is now assembled directly with SPIRV-Tools (same per-invocation mismatch-count contract); the host GLSL compiler no longer needs GL_KHR_cooperative_matrix. IDs 12–14 retain their independent full-matrix store probes. The optional shader remains explicitly unavailable if the assembler or validator cannot support the KHR instructions. No RADV change or new hardware support is implied.

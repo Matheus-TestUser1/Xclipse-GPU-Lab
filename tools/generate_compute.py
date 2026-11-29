@@ -123,6 +123,96 @@ OpFunctionEnd
 """
 
 
+def matrix_lane_asm():
+    # Same input/output contract as GLSL TEST=4: uint inputs at 64/65,
+    # FP16 A/B, FP32 accumulator, number of mismatching components per lane.
+    return """OpCapability Shader
+OpCapability GroupNonUniform
+OpCapability Float16
+OpCapability VulkanMemoryModel
+OpCapability CooperativeMatrixKHR
+OpExtension "SPV_KHR_cooperative_matrix"
+OpMemoryModel Logical Vulkan
+OpEntryPoint GLCompute %main "main" %gid %buf
+OpExecutionMode %main LocalSize 64 1 1
+OpDecorate %gid BuiltIn LocalInvocationId
+OpDecorate %arr ArrayStride 4
+OpMemberDecorate %block 0 Offset 0
+OpDecorate %block Block
+OpDecorate %buf DescriptorSet 0
+OpDecorate %buf Binding 0
+%void = OpTypeVoid
+%ft = OpTypeFunction %void
+%bool = OpTypeBool
+%uint = OpTypeInt 32 0
+%half = OpTypeFloat 16
+%float = OpTypeFloat 32
+%u3 = OpTypeVector %uint 3
+%pin = OpTypePointer Input %u3
+%gid = OpVariable %pin Input
+%arr = OpTypeRuntimeArray %uint
+%block = OpTypeStruct %arr
+%pblock = OpTypePointer StorageBuffer %block
+%buf = OpVariable %pblock StorageBuffer
+%ptr = OpTypePointer StorageBuffer %uint
+%zero = OpConstant %uint 0
+%one = OpConstant %uint 1
+%two = OpConstant %uint 2
+%scope = OpConstant %uint 3
+%dim = OpConstant %uint 16
+%inA = OpConstant %uint 64
+%inB = OpConstant %uint 65
+%fzero = OpConstant %float 0
+%fexpected = OpConstant %float 32
+%matA = OpTypeCooperativeMatrixKHR %half %scope %dim %dim %zero
+%matB = OpTypeCooperativeMatrixKHR %half %scope %dim %dim %one
+%matC = OpTypeCooperativeMatrixKHR %float %scope %dim %dim %two
+%pmatC = OpTypePointer Function %matC
+%pf = OpTypePointer Function %float
+%main = OpFunction %void None %ft
+%entry = OpLabel
+%local = OpVariable %pmatC Function
+%pa = OpAccessChain %ptr %buf %zero %inA
+%pb = OpAccessChain %ptr %buf %zero %inB
+%au = OpLoad %uint %pa
+%bu = OpLoad %uint %pb
+%af = OpConvertUToF %float %au
+%bf = OpConvertUToF %float %bu
+%a = OpFConvert %half %af
+%b = OpFConvert %half %bf
+%ma = OpCompositeConstruct %matA %a
+%mb = OpCompositeConstruct %matB %b
+%mc = OpCompositeConstruct %matC %fzero
+%result = OpCooperativeMatrixMulAddKHR %matC %ma %mb %mc
+OpStore %local %result
+%length = OpCooperativeMatrixLengthKHR %uint %matC
+OpBranch %loop
+%loop = OpLabel
+%j = OpPhi %uint %zero %entry %next %cont
+%bad = OpPhi %uint %zero %entry %badNext %cont
+%more = OpULessThan %bool %j %length
+OpLoopMerge %done %cont None
+OpBranchConditional %more %body %done
+%body = OpLabel
+%componentPtr = OpAccessChain %pf %local %j
+%component = OpLoad %float %componentPtr
+%wrong = OpFUnordNotEqual %bool %component %fexpected
+%inc = OpSelect %uint %wrong %one %zero
+%badNext = OpIAdd %uint %bad %inc
+OpBranch %cont
+%cont = OpLabel
+%next = OpIAdd %uint %j %one
+OpBranch %loop
+%done = OpLabel
+%gidv = OpLoad %u3 %gid
+%i = OpCompositeExtract %uint %gidv 0
+%out = OpAccessChain %ptr %buf %zero %i
+OpStore %out %bad
+OpReturn
+OpFunctionEnd
+"""
+
+
 def integer_dot_asm(i):
     bits=8 if i<=208 else 16
     signed=(i%2==1)
@@ -199,10 +289,10 @@ with tempfile.TemporaryDirectory() as tmp:
     lines.append('static constexpr const char* fma_compiler_metadata = '+json.dumps(compiler)+';')
     for i in (0,1,2,3,5,4,6,7,8,9,10,11,12,13,14,*range(15,261)):
         spv = pathlib.Path(tmp) / f'test{i}.spv'
-        if i in (6,7,12,13,14) or 207<=i<=210 or 225<=i<=238 or i in (244,245,246,259,260):
+        if i in (4,6,7,12,13,14) or 207<=i<=210 or 225<=i<=238 or i in (244,245,246,259,260):
             assembler, validator = shutil.which('spirv-as'), shutil.which('spirv-val')
             asm=pathlib.Path(tmp)/f'test{i}.spvasm'
-            asm.write_text(nibble_assembly(i) if i in (244,245,246,259,260) else dot_research_asm(i) if 225<=i<=238 else integer_dot_asm(i) if 207<=i<=210 else dot_asm(8 if i==6 else 16) if i in (6,7) else matrix_asm(i))
+            asm.write_text(matrix_lane_asm() if i==4 else nibble_assembly(i) if i in (244,245,246,259,260) else dot_research_asm(i) if 225<=i<=238 else integer_dot_asm(i) if 207<=i<=210 else dot_asm(8 if i==6 else 16) if i in (6,7) else matrix_asm(i))
             ok=bool(assembler and validator)
             if ok:
                 ok=subprocess.run([assembler,'--target-env','vulkan1.2',str(asm),'-o',str(spv)]).returncode==0
@@ -210,6 +300,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 ok=subprocess.run([validator,'--target-env','vulkan1.2',str(spv)]).returncode==0
         else:
             ok=subprocess.run([glslc, '--target-env=vulkan1.2', f'-DTEST={i}', '-fshader-stage=compute', src, '-o', str(spv)]).returncode==0
+        if ok and i==4:
+            t=subprocess.check_output([shutil.which('spirv-dis'),str(spv)],text=True)
+            if not all(op in t for op in ('OpCooperativeMatrixMulAddKHR','OpCooperativeMatrixLengthKHR','OpFUnordNotEqual')):
+                raise SystemExit('Cooperative matrix lane probe lost required operations')
         if ok and i>=207:
             validator=shutil.which('spirv-val')
             if not validator:raise SystemExit('integer/lane research requires spirv-val')

@@ -1,4 +1,5 @@
 import sys, subprocess, struct, pathlib, tempfile, shutil, re, json
+from dot_research_spirv import assembly as dot_research_asm
 
 def dot_asm(bits):
     return f"""OpCapability Shader
@@ -196,12 +197,12 @@ with tempfile.TemporaryDirectory() as tmp:
     lines = ['#pragma once', '#include <cstdint>']
     compiler=subprocess.check_output([glslc,'--version'],text=True).strip()
     lines.append('static constexpr const char* fma_compiler_metadata = '+json.dumps(compiler)+';')
-    for i in (0,1,2,3,5,4,6,7,8,9,10,11,12,13,14,*range(15,225)):
+    for i in (0,1,2,3,5,4,6,7,8,9,10,11,12,13,14,*range(15,241)):
         spv = pathlib.Path(tmp) / f'test{i}.spv'
-        if i in (6,7,12,13,14) or 207<=i<=210:
+        if i in (6,7,12,13,14) or 207<=i<=210 or 225<=i<=238:
             assembler, validator = shutil.which('spirv-as'), shutil.which('spirv-val')
             asm=pathlib.Path(tmp)/f'test{i}.spvasm'
-            asm.write_text(integer_dot_asm(i) if 207<=i<=210 else dot_asm(8 if i==6 else 16) if i in (6,7) else matrix_asm(i))
+            asm.write_text(dot_research_asm(i) if 225<=i<=238 else integer_dot_asm(i) if 207<=i<=210 else dot_asm(8 if i==6 else 16) if i in (6,7) else matrix_asm(i))
             ok=bool(assembler and validator)
             if ok:
                 ok=subprocess.run([assembler,'--target-env','vulkan1.2',str(asm),'-o',str(spv)]).returncode==0
@@ -213,6 +214,11 @@ with tempfile.TemporaryDirectory() as tmp:
             validator=shutil.which('spirv-val')
             if not validator:raise SystemExit('integer/lane research requires spirv-val')
             subprocess.run([validator,'--target-env','vulkan1.2',str(spv)],check=True)
+            if 225<=i<=238:
+                t=subprocess.check_output([shutil.which('spirv-dis'),str(spv)],text=True)
+                native=i<=230 or i in (231,233,235,237)
+                if bool(re.search(r'Op(?:S|U|SU)Dot(?:AccSat)?(?:KHR)?\b',t))!=native:raise SystemExit(f'DOT control {i} opcode mismatch')
+                if 235<=i<=238 and 'OpLoopMerge' not in t:raise SystemExit('DOT benchmark lost loop')
             if i==215:
                 disassembler=shutil.which('spirv-dis')
                 if not disassembler:raise SystemExit('shuffle test requires spirv-dis')

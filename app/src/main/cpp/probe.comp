@@ -1,5 +1,8 @@
 #version 450
-#if TEST >= 207
+#if TEST >= 239
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_KHR_shader_subgroup_basic : require
+#elif TEST >= 207
 #extension GL_KHR_shader_subgroup_basic : require
 #if TEST == 215 || TEST == 216 || TEST == 219 || TEST == 221
 #extension GL_KHR_shader_subgroup_shuffle : require
@@ -53,7 +56,15 @@ layout(push_constant) uniform Coefficients { uint b; uint c; } coefficients;
 #endif
 void main() {
  uint i=gl_LocalInvocationID.x;
-#if TEST >= 207
+#if TEST >= 239
+ f16vec2 x=f16vec2(unpackHalf2x16(b.v[128+i])),y=f16vec2(unpackHalf2x16(b.v[192+i]));
+ #if TEST == 239
+ float r=dot(vec2(x),vec2(y));
+ #else
+ precise float a=float(x.x)*float(y.x);precise float c=float(x.y)*float(y.y);precise float r=a+c;
+ #endif
+ b.v[i]=floatBitsToUint(r);b.v[64+i]=gl_SubgroupSize;
+#elif TEST >= 207
  uint a=b.v[128+i],q=b.v[192+i],r=0u;
  #if TEST >= 211 && TEST <= 214
   #if TEST <= 212

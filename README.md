@@ -1,4 +1,4 @@
-# Xclipse GPU Lab 0.16 alpha
+# Xclipse GPU Lab 0.17 alpha
 Laboratório Android ARM64 de diagnóstico de GPU. Não contém llama.cpp, modelos de IA, internet, nem treinamento. Projetado para Xclipse 940 / Exynos 2400(e), mas as consultas públicas podem funcionar em outras GPUs.
 
 ## Funcionalidades implementadas no código
@@ -160,3 +160,10 @@ Coleta completa sequencial de nove módulos, com diagnósticos nativos em proces
 - 18 mandatory shaders, up to 54 configurations: A/B/C source role, half/promoted Fma, default/RTE16+RTE32/RTZ16+RTE32, default/wave32/wave64. 64 signed finite normal FP16-range inputs around ties, even/odd lower mantissas, neighbors and exact values. Independent integer-bit oracle compares conversion readback to RTE and RTZ; Fma result is recorded, not claimed as an isolated opcode result. Explicit modes gated by Vulkan float controls. Separate conversion store may influence compiler choices.
 - Scheduling report decodes observed MGFX2 BF87/BF8B words, checks fields against Samsung printed operands, counts unknown and mismatched words rather than guessing. Fields inferred from observed encodings; no claim of full semantics, stall cycles or GFX1100 equivalence. Explicit register producer/consumer candidates only in uninterrupted straight-line allowlisted arithmetic, conservative whole-register source overlap; partial writes invalidate producer, other instructions and labels reset analysis. Up to 400 edges exported with total count.
 - 30 reports in complete collection: added HP limites RAW and Escalonamento MGFX2. Analysis uses dynamic and boundary reports, not duplicate KHR disassembly. Host tests validate known field patterns and rounding ties; CI validates all new SPIR-V. No changes to RADV, no raw opcode injection. Native WMMA still unproven.
+
+
+## 0.17 — DOT, packed integer, lane exchange and matrix
+- 18 new shader IDs (207–224), 54 possible default/wave32/wave64 configurations. Each dispatch checks 64 lanes with an integer reference and records raw input/result, observed subgroup size, SPIR-V fingerprint and driver ISA when available.
+- Explicit SPIR-V OpSDot/OpUDot (packed 4x8 and 2x16 vector) versus expanded GLSL bitfield-extract/multiply/add controls. Feature-gated integer dot product and Int16. Reports acceleration properties separately; exact output or an advertised accelerated flag is not proof of a particular emitted instruction. Unsigned and signed results use modulo 2^32 arithmetic, including extreme inputs.
+- Shuffle XOR, dynamic shuffle, LDS reverse, broadcast first; 4x4 subgroup, 8x8 LDS, and 8x8 K4 subgroup integer matrix with all inputs runtime and per-lane output. These are ALU/communication probes, not WMMA. Uniform scalar candidate and packed uint8/uint16 vector multiply-add use distinct dynamic data.
+- 31 reports in complete collection; raised history cap to 64 to avoid losing reports during export. Tests validate dot and packed reference arithmetic and result formatting; generator validates each new SPIR-V. No raw opcode forcing, no direct RADV/ACO changes. Timing isolation and native WMMA remain unresolved. CLI from earlier versions is retained; new integer suite is APK only.

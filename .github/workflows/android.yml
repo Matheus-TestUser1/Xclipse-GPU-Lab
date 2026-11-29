@@ -56,6 +56,8 @@ jobs:
           /tmp/gpulab-test/hp-extra-test
           python3 tools/export_hp_extra.py --self-test
           python3 tools/audit_direct_isa.py --self-test
+          g++ -std=c++17 -O2 -Wall -Wextra -fsanitize=undefined tests/integer_lane_reference_test.cpp -o /tmp/gpulab-test/integer-lane-test
+          /tmp/gpulab-test/integer-lane-test
           javac -d /tmp/gpulab-test app/src/main/java/dev/xclipse/gpulab/ScheduleLab.java tests/ScheduleLabTest.java
           java -cp /tmp/gpulab-test dev.xclipse.gpulab.ScheduleLabTest
           g++ -std=c++17 -O2 -Wall -Wextra -fsanitize=undefined tests/hp_round_boundary_test.cpp -o /tmp/gpulab-test/hp-round-boundary-test

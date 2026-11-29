@@ -121,17 +121,87 @@ OpReturn
 OpFunctionEnd
 """
 
+
+def integer_dot_asm(i):
+    bits=8 if i<=208 else 16
+    signed=(i%2==1)
+    op='OpSDotKHR' if signed else 'OpUDotKHR'
+    result='%int' if signed else '%uint'
+    caps='OpCapability DotProductInput4x8BitPackedKHR' if bits==8 else 'OpCapability Int16\nOpCapability DotProductInputAllKHR'
+    narrow='s' if signed else 'u'
+    types='' if bits==8 else f'%narrow = OpTypeInt 16 {1 if signed else 0}\n%vec = OpTypeVector %narrow 2'
+    args=('%a %b PackedVectorFormat4x8BitKHR' if not signed else '%as %bs PackedVectorFormat4x8BitKHR') if bits==8 else '%as %bs'
+    casts=('%as = OpBitcast %int %a\n%bs = OpBitcast %int %b' if signed else '') if bits==8 else '%as = OpBitcast %vec %a\n%bs = OpBitcast %vec %b'
+    out='%answer' if not signed else '%raw'
+    back='%raw = OpBitcast %uint %answer' if signed else ''
+    return f"""OpCapability Shader
+OpCapability GroupNonUniform
+OpCapability DotProductKHR
+{caps}
+OpExtension "SPV_KHR_integer_dot_product"
+OpMemoryModel Logical GLSL450
+OpEntryPoint GLCompute %main "main" %gid %wave %buf
+OpExecutionMode %main LocalSize 64 1 1
+OpDecorate %gid BuiltIn LocalInvocationId
+OpDecorate %wave BuiltIn SubgroupSize
+OpDecorate %arr ArrayStride 4
+OpMemberDecorate %block 0 Offset 0
+OpDecorate %block Block
+OpDecorate %buf DescriptorSet 0
+OpDecorate %buf Binding 0
+%void = OpTypeVoid
+%ft = OpTypeFunction %void
+%uint = OpTypeInt 32 0
+%int = OpTypeInt 32 1
+{types}
+%u3 = OpTypeVector %uint 3
+%pin = OpTypePointer Input %u3
+%pinuint = OpTypePointer Input %uint
+%gid = OpVariable %pin Input
+%wave = OpVariable %pinuint Input
+%arr = OpTypeRuntimeArray %uint
+%block = OpTypeStruct %arr
+%pblock = OpTypePointer StorageBuffer %block
+%buf = OpVariable %pblock StorageBuffer
+%ptr = OpTypePointer StorageBuffer %uint
+%zero = OpConstant %uint 0
+%c64 = OpConstant %uint 64
+%c128 = OpConstant %uint 128
+%c192 = OpConstant %uint 192
+%main = OpFunction %void None %ft
+%entry = OpLabel
+%gidv = OpLoad %u3 %gid
+%i = OpCompositeExtract %uint %gidv 0
+%ia = OpIAdd %uint %i %c128
+%ib = OpIAdd %uint %i %c192
+%pa = OpAccessChain %ptr %buf %zero %ia
+%pb = OpAccessChain %ptr %buf %zero %ib
+%a = OpLoad %uint %pa
+%b = OpLoad %uint %pb
+{casts}
+%answer = {op} {result} {args}
+{back}
+%po = OpAccessChain %ptr %buf %zero %i
+OpStore %po {out}
+%wi = OpIAdd %uint %i %c64
+%wp = OpAccessChain %ptr %buf %zero %wi
+%wv = OpLoad %uint %wave
+OpStore %wp %wv
+OpReturn
+OpFunctionEnd
+"""
+
 glslc, src, out = sys.argv[1:]
 with tempfile.TemporaryDirectory() as tmp:
     lines = ['#pragma once', '#include <cstdint>']
     compiler=subprocess.check_output([glslc,'--version'],text=True).strip()
     lines.append('static constexpr const char* fma_compiler_metadata = '+json.dumps(compiler)+';')
-    for i in (0,1,2,3,5,4,6,7,8,9,10,11,12,13,14,*range(15,207)):
+    for i in (0,1,2,3,5,4,6,7,8,9,10,11,12,13,14,*range(15,225)):
         spv = pathlib.Path(tmp) / f'test{i}.spv'
-        if i in (6,7,12,13,14):
+        if i in (6,7,12,13,14) or 207<=i<=210:
             assembler, validator = shutil.which('spirv-as'), shutil.which('spirv-val')
             asm=pathlib.Path(tmp)/f'test{i}.spvasm'
-            asm.write_text(dot_asm(8 if i==6 else 16) if i in (6,7) else matrix_asm(i))
+            asm.write_text(integer_dot_asm(i) if 207<=i<=210 else dot_asm(8 if i==6 else 16) if i in (6,7) else matrix_asm(i))
             ok=bool(assembler and validator)
             if ok:
                 ok=subprocess.run([assembler,'--target-env','vulkan1.2',str(asm),'-o',str(spv)]).returncode==0
@@ -139,7 +209,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 ok=subprocess.run([validator,'--target-env','vulkan1.2',str(spv)]).returncode==0
         else:
             ok=subprocess.run([glslc, '--target-env=vulkan1.2', f'-DTEST={i}', '-fshader-stage=compute', src, '-o', str(spv)]).returncode==0
-        if ok and i>=189:
+        if ok and i>=207:
+            validator=shutil.which('spirv-val')
+            if not validator:raise SystemExit('integer/lane research requires spirv-val')
+            subprocess.run([validator,'--target-env','vulkan1.2',str(spv)],check=True)
+        if ok and 189<=i<207:
             disassembler, assembler, validator = (shutil.which(x) for x in ('spirv-dis','spirv-as','spirv-val'))
             if not all((disassembler,assembler,validator)):
                 raise SystemExit('HP rounding boundary requires SPIRV-Tools')

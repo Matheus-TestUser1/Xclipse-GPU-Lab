@@ -1,5 +1,18 @@
 #version 450
-#if TEST >= 15
+#if TEST >= 207
+#extension GL_KHR_shader_subgroup_basic : require
+#if TEST == 215
+#extension GL_KHR_shader_subgroup_shuffle_relative : require
+#elif TEST == 216 || TEST == 219 || TEST == 221
+#extension GL_KHR_shader_subgroup_shuffle : require
+#elif TEST == 218
+#extension GL_KHR_shader_subgroup_ballot : require
+#elif TEST == 223
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#elif TEST == 224
+#extension GL_EXT_shader_explicit_arithmetic_types_int16 : require
+#endif
+#elif TEST >= 15
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_KHR_shader_subgroup_basic : require
 #elif TEST == 1
@@ -31,15 +44,64 @@ layout(set=0,binding=0,std430) buffer B { float v[]; } b;
 #else
 layout(set=0,binding=0,std430) buffer B { uint v[]; } b;
 #endif
-#if TEST == 5
+#if TEST == 5 || TEST == 217 || TEST == 220
 shared uint scratch[64];
+#endif
+#if TEST == 220
+shared uint scratchB[64];
 #endif
 #if TEST >= 42 && TEST < 69 && (((TEST-42)%9)==1 || ((TEST-42)%9)==5)
 layout(push_constant) uniform Coefficients { uint b; uint c; } coefficients;
 #endif
 void main() {
  uint i=gl_LocalInvocationID.x;
-#if TEST >= 189
+#if TEST >= 207
+ uint a=b.v[128+i],q=b.v[192+i],r=0u;
+ #if TEST >= 211 && TEST <= 214
+  #if TEST <= 212
+   #define IBITS 8
+  #else
+   #define IBITS 16
+  #endif
+  for(int j=0;j<32/IBITS;j++){
+   #if TEST == 211 || TEST == 213
+    r+=uint(bitfieldExtract(int(a),j*IBITS,IBITS)*bitfieldExtract(int(q),j*IBITS,IBITS));
+   #else
+    r+=bitfieldExtract(a,j*IBITS,IBITS)*bitfieldExtract(q,j*IBITS,IBITS);
+   #endif
+  }
+ #elif TEST == 215
+ r=subgroupShuffleXor(a,7u);
+ #elif TEST == 216
+ r=subgroupShuffle(a,(gl_SubgroupInvocationID*5u+3u)%gl_SubgroupSize);
+ #elif TEST == 217
+ scratch[i]=a;barrier();r=scratch[63u-i];
+ #elif TEST == 218
+ r=subgroupBroadcastFirst(a);
+ #elif TEST == 219
+ uint cell=gl_SubgroupInvocationID%16u,row=cell/4u,col=cell%4u;
+ for(uint k=0u;k<4u;k++)r+=subgroupShuffle(a,row*4u+k)*subgroupShuffle(q,k*4u+col);
+ #elif TEST == 220
+ scratch[i]=a;scratchB[i]=q;barrier();
+ for(uint k=0u;k<8u;k++)r+=scratch[(i/8u)*8u+k]*scratchB[k*8u+i%8u];
+ #elif TEST == 221
+ // All waves load the same 32 input elements; output row uses global local id.
+ uint l=gl_SubgroupInvocationID%32u;
+ uint av=b.v[128u+l],bv=b.v[192u+l];
+ for(uint k=0u;k<4u;k++)r+=subgroupShuffle(av,(i/8u)*4u+k)*subgroupShuffle(bv,k*8u+i%8u);
+ #elif TEST == 222
+ uint uniformValue=b.v[128];r=(uniformValue*7u+3u)^a;
+ #elif TEST == 223
+ u8vec4 x=u8vec4(uint8_t(a),uint8_t(a>>8),uint8_t(a>>16),uint8_t(a>>24));
+ u8vec4 y=u8vec4(uint8_t(q),uint8_t(q>>8),uint8_t(q>>16),uint8_t(q>>24));
+ u8vec4 z=x*y+x;
+ r=uint(z.x)|(uint(z.y)<<8)|(uint(z.z)<<16)|(uint(z.w)<<24);
+ #elif TEST == 224
+ u16vec2 x=u16vec2(uint16_t(a),uint16_t(a>>16)),y=u16vec2(uint16_t(q),uint16_t(q>>16));
+ u16vec2 z=x*y+x;r=uint(z.x)|(uint(z.y)<<16);
+ #endif
+ b.v[i]=r;b.v[64+i]=gl_SubgroupSize;
+#elif TEST >= 189
  #define RPOS (((TEST-189)%6)/2)
  #define RPROM ((TEST-189)%2)
  float16_t x=float16_t(uintBitsToFloat(b.v[128+i]));

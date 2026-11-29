@@ -3,6 +3,7 @@
 #include <sstream>
 int main(){
  using namespace integer_lane;
+ static_assert(shuffle(215)&&shuffle(216)&&!shuffle(217));
  assert(dotRef(0xffffffffu,0x01010101u,8,true)==0xfffffffcu);
  assert(dotRef(0xffffffffu,0x01010101u,8,false)==1020);
  assert(dotRef(0x80008000u,0x80008000u,16,true)==0x80000000u);

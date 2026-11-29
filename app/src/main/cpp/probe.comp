@@ -1,9 +1,7 @@
 #version 450
 #if TEST >= 207
 #extension GL_KHR_shader_subgroup_basic : require
-#if TEST == 215
-#extension GL_KHR_shader_subgroup_shuffle_relative : require
-#elif TEST == 216 || TEST == 219 || TEST == 221
+#if TEST == 215 || TEST == 216 || TEST == 219 || TEST == 221
 #extension GL_KHR_shader_subgroup_shuffle : require
 #elif TEST == 218
 #extension GL_KHR_shader_subgroup_ballot : require

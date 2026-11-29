@@ -205,7 +205,6 @@ static std::string compute_scan_impl(int researchMode,std::ostream* live=nullptr
    if(integer_lane::narrow16(id))supported=supported&&ff.features.shaderInt16;
    if(integer_lane::narrow8(id))supported=supported&&f12.shaderInt8;
    if(integer_lane::shuffle(id))supported=supported&&(sg.supportedOperations&VK_SUBGROUP_FEATURE_SHUFFLE_BIT);
-   if(integer_lane::relative(id))supported=supported&&(sg.supportedOperations&VK_SUBGROUP_FEATURE_SHUFFLE_RELATIVE_BIT);
    if(integer_lane::ballot(id))supported=supported&&(sg.supportedOperations&VK_SUBGROUP_FEATURE_BALLOT_BIT);
    std::string label=std::string("IL ")+labels[id-207]+" wave="+(requested?std::to_string(requested):"default");
    run(label.c_str(),id,supported,requested);

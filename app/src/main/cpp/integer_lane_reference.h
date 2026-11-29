@@ -6,8 +6,7 @@ constexpr int FIRST=207, END=225;
 constexpr bool dot(int id){return id>=207&&id<=210;}
 constexpr bool narrow16(int id){return id==209||id==210||id==224;}
 constexpr bool narrow8(int id){return id==223;}
-constexpr bool shuffle(int id){return id==216||id==219||id==221;}
-constexpr bool relative(int id){return id==215;}
+constexpr bool shuffle(int id){return id==215||id==216||id==219||id==221;}
 constexpr bool ballot(int id){return id==218;}
 constexpr uint32_t aPattern(unsigned i){
  constexpr uint32_t a[]={0x807fff01u,0x7fff8000u,0x00ff01feu,0xffffffffu,0x80008000u,0x1234fedcu,0x01020304u,0x00000000u};

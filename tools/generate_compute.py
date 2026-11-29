@@ -213,6 +213,12 @@ with tempfile.TemporaryDirectory() as tmp:
             validator=shutil.which('spirv-val')
             if not validator:raise SystemExit('integer/lane research requires spirv-val')
             subprocess.run([validator,'--target-env','vulkan1.2',str(spv)],check=True)
+            if i==215:
+                disassembler=shutil.which('spirv-dis')
+                if not disassembler:raise SystemExit('shuffle test requires spirv-dis')
+                shader_text=subprocess.check_output([disassembler,str(spv)],text=True)
+                if 'OpGroupNonUniformShuffleXor' not in shader_text or not re.search(r'OpCapability GroupNonUniformShuffle\b',shader_text):
+                    raise SystemExit('shader 215 lost required shuffle opcode or capability')
         if ok and 189<=i<207:
             disassembler, assembler, validator = (shutil.which(x) for x in ('spirv-dis','spirv-as','spirv-val'))
             if not all((disassembler,assembler,validator)):
@@ -302,7 +308,7 @@ with tempfile.TemporaryDirectory() as tmp:
             subprocess.run([validator,'--target-env','vulkan1.2',str(spv)],check=True)
         if not ok:
             if i>=15:
-                raise SystemExit(f'Required FMA research shader {i} failed to compile')
+                raise SystemExit(f'Required research shader {i} failed to compile')
             if i not in (4,6,7,8,9,10,11,12,13,14):
                 raise SystemExit(1)
             print(f'Optional shader {i} unavailable at build time')

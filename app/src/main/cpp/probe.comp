@@ -1,5 +1,12 @@
 #version 450
-#if TEST >= 239
+#if TEST >= 241
+#extension GL_KHR_shader_subgroup_basic : require
+#if TEST >= 253 && TEST <= 256
+#extension GL_KHR_shader_subgroup_shuffle : require
+#elif TEST == 257 || TEST == 258
+#extension GL_KHR_shader_subgroup_quad : require
+#endif
+#elif TEST >= 239
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_KHR_shader_subgroup_basic : require
 #elif TEST >= 207
@@ -45,18 +52,74 @@ layout(set=0,binding=0,std430) buffer B { float v[]; } b;
 #else
 layout(set=0,binding=0,std430) buffer B { uint v[]; } b;
 #endif
-#if TEST == 5 || TEST == 217 || TEST == 220
+#if TEST == 5 || TEST == 217 || TEST == 220 || TEST == 252
 shared uint scratch[64];
 #endif
-#if TEST == 220
+#if TEST == 220 || TEST == 252
 shared uint scratchB[64];
 #endif
 #if TEST >= 42 && TEST < 69 && (((TEST-42)%9)==1 || ((TEST-42)%9)==5)
 layout(push_constant) uniform Coefficients { uint b; uint c; } coefficients;
 #endif
+#if TEST >= 241
+uint dot8n(uint a,uint c){
+ uint r=0u;
+ for(int j=0;j<8;j++){
+ #if TEST == 242
+  r+=bitfieldExtract(a,j*4,4)*bitfieldExtract(c,j*4,4);
+ #elif TEST == 243
+  r+=uint(bitfieldExtract(int(a),j*4,4))*bitfieldExtract(c,j*4,4);
+ #else
+  r+=uint(bitfieldExtract(int(a),j*4,4)*bitfieldExtract(int(c),j*4,4));
+ #endif
+ }
+ return r;
+}
+vec2 decodeBF(uint p){return vec2(uintBitsToFloat(p<<16),uintBitsToFloat(p&0xffff0000u));}
+#endif
 void main() {
  uint i=gl_LocalInvocationID.x;
-#if TEST >= 239
+#if TEST >= 241
+ uint a=b.v[128+i],q=b.v[192+i],r=0u;
+ #if TEST >= 241 && TEST <= 243
+ r=dot8n(a,q)+b.v[256+i];
+ #elif TEST == 247
+ r=(a+0x7fffu+((a>>16)&1u))>>16;
+ #elif TEST == 248
+ r=a>>16;
+ #elif TEST == 249
+ r=floatBitsToUint(dot(decodeBF(a),decodeBF(q))+uintBitsToFloat(b.v[256+i]));
+ #elif TEST == 250
+ vec2 x=decodeBF(a),y=decodeBF(q);
+ r=floatBitsToUint(fma(x.x,y.x,fma(x.y,y.y,uintBitsToFloat(b.v[256+i]))));
+ #elif TEST == 251 || TEST == 252
+ #if TEST == 252
+ scratch[i]=a;scratchB[i]=q;barrier();
+ #endif
+ for(uint k=0u;k<4u;k++){
+  uint ai=(i/8u)*4u+k,bi=(i%8u)*4u+k;
+  #if TEST == 252
+  r+=dot8n(scratch[ai],scratchB[bi]);
+  #else
+  r+=dot8n(b.v[128+ai],b.v[192+bi]);
+  #endif
+ }
+ #elif TEST == 253
+ r=subgroupShuffleXor(a,1u);
+ #elif TEST == 254
+ r=subgroupShuffleXor(a,8u);
+ #elif TEST == 255
+ r=subgroupShuffleXor(a,16u);
+ #elif TEST == 256
+ r=subgroupShuffleXor(a,32u);
+ #elif TEST == 257
+ r=subgroupQuadBroadcast(a,2u);
+ #elif TEST == 258
+ r=subgroupQuadSwapDiagonal(a);
+ #endif
+ b.v[i]=r;b.v[64+i]=gl_SubgroupSize;
+ b.v[320+i]=gl_SubgroupInvocationID;b.v[384+i]=gl_SubgroupID;
+#elif TEST >= 239
  f16vec2 x=f16vec2(unpackHalf2x16(b.v[128+i])),y=f16vec2(unpackHalf2x16(b.v[192+i]));
  #if TEST == 239
  float r=dot(vec2(x),vec2(y));

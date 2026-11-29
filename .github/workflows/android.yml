@@ -58,6 +58,8 @@ jobs:
           python3 tools/audit_direct_isa.py --self-test
           g++ -std=c++17 -O2 -Wall -Wextra -fsanitize=undefined tests/dot_research_test.cpp -o /tmp/gpulab-test/dot-research-test
           /tmp/gpulab-test/dot-research-test
+          g++ -std=c++17 -O2 -Wall -Wextra -fsanitize=undefined tests/low_precision_test.cpp -o /tmp/gpulab-test/low-precision-test
+          /tmp/gpulab-test/low-precision-test
           g++ -std=c++17 -O2 -Wall -Wextra -fsanitize=undefined tests/integer_lane_reference_test.cpp -o /tmp/gpulab-test/integer-lane-test
           /tmp/gpulab-test/integer-lane-test
           javac -d /tmp/gpulab-test app/src/main/java/dev/xclipse/gpulab/ScheduleLab.java tests/ScheduleLabTest.java

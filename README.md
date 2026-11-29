@@ -1,4 +1,4 @@
-# Xclipse GPU Lab 0.18 alpha
+# Xclipse GPU Lab 0.19 alpha
 Laboratório Android ARM64 de diagnóstico de GPU. Não contém llama.cpp, modelos de IA, internet, nem treinamento. Projetado para Xclipse 940 / Exynos 2400(e), mas as consultas públicas podem funcionar em outras GPUs.
 
 ## Funcionalidades implementadas no código
@@ -173,3 +173,10 @@ Coleta completa sequencial de nove módulos, com diagnósticos nativos em proces
 - 16 shaders, up to 48 wave configurations, 32 complete-collection reports. Packed SDot/UDot/SUDot with runtime nonzero accumulation (wrap vs explicit AccSat), positive/negative overflow and mixed signedness. Eight-by-eight K16 integer matrix via four packed DOT calls versus four expanded dot controls; same inputs and modulo 32-bit arithmetic. No WMMA claim.
 - Runtime loop 128 iterations, one/32 groups, signed packed dot versus expanded control. Every output and wave field is checked in the warmup and seven timestamped samples. First group raw vectors and full output checksums, counts and median timestamps. SPIR-V generator verifies presence/absence of DOT and loop; the final driver can still optimize expanded controls into native DOT. Timing measures dispatch, not isolated latency.
 - FP16 pairs promoted to FP32 dot candidate versus precise split multiply/add; exact small integer-valued half inputs. No forced FP16 DOT2 opcode. Report contains actual ISA when exposed. No changes to RADV/ACO. Host and SPIR-V validation in CI, device validation pending.
+
+
+## 0.19 — INT4, BF16 and advanced lane permutations
+- 20 shader IDs 241–260, up to 60 wave configurations (XOR32 intentionally skips wave32), 33 complete collection reports. Signed/unsigned/mixed INT4 DOT8 expanded reference versus explicit two packed byte DOTs after sign/zero extension; 8x8 K32 signed INT4 global/LDS and paired SDot, unsigned paired UDot. No native INT4 DOT8 opcode is forced. Exact modulo-32-bit reference.
+- BF16 RNE/RTZ bit conversions with ties, signs and neighbors; packed BF16 operands explicitly widened to FP32 for dot/accumulate and nested FMA. Reports advertised VK_KHR_shader_bfloat16 and, when headers support it, its actual feature bits. These are FP32 baseline probes, not native BF16 execution.
+- XOR masks 1/8/16/32 and subgroup quad broadcast/diagonal swap; exact CPU reference based on GPU-reported subgroup lane and subgroup ID, checks mapping is a bijection. Feature gating; XOR32 is not submitted for wave32. Existing AMD/KHR ISA and register statistics captured when available. Host reference tests and validated SPIR-V with two explicit dot operations where intended.
+- No changes to RADV/ACO, no raw opcode injection. Native DOT8/BF16, mixed signedness native DOT, and WMMA remain candidates for later independent experiments. Hardware validation pending.

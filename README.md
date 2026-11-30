@@ -1,5 +1,13 @@
-# Xclipse GPU Lab 0.13 alpha
-Laboratório Android ARM64 de diagnóstico de GPU. Não contém llama.cpp, modelos de IA, internet, nem treinamento. Projetado para Xclipse 940 / Exynos 2400(e), mas as consultas públicas podem funcionar em outras GPUs.
+# Xclipse GPU Lab 0.14 alpha
+Laboratório Android ARM64 de diagnóstico de GPU e acesso NPU/DSP. Não contém llama.cpp, redes treinadas, internet nem treinamento. Projetado para Xclipse 940 / Exynos 2400(e), mas as consultas públicas podem funcionar em outras GPUs.
+
+## 0.14 — NPU / DSP: acesso e concorrência
+
+Diagnóstico inclui inventário de backends NNAPI/clocks acessíveis e uma execução
+separada de seis casos CONV_2D FP16/FP32 com referência numérica conhecida.
+Compara um/dois workers e conserva leituras devfreq. Sem fallback CPU da NNAPI,
+APIs privadas ENN ou root. Não identifica automaticamente NPU0/NPU1/DSP nem
+comprova dois clusters em uso. [Uso, validação e limites](docs/NPU-DSP.md).
 
 ## Funcionalidades implementadas no código
 - Vulkan: versão, driver, IDs, extensões de instância/dispositivo, layers, filas, limites selecionados, features selecionadas, formatos core, memória e orçamento (quando anunciado), subgroup, FP16/INT8, dot product acelerado, mesh, ray tracing, cooperative matrix (formas/tipos), nomes e metadados de contadores de performance. As estruturas de extensão são consultadas apenas quando anunciadas ou promovidas ao core aplicável.
